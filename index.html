@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rapat Rahasia 3D — Undercover & Spyfall Kantor</title>
+  <link rel="stylesheet" href="styles/base.css" />
+  <link rel="stylesheet" href="styles/hud.css" />
+  <link rel="stylesheet" href="styles/lobby.css" />
+  <link rel="stylesheet" href="styles/phases.css" />
+  <!-- Three.js classic script agar tetap berjalan meski dibuka langsung lewat file:// -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+</head>
+<body>
+  <!-- Kanvas 3D Utama -->
+  <div id="scene-container">
+    <canvas id="game-canvas"></canvas>
+  </div>
+
+  <!-- HUD Atas -->
+  <header class="top-bar">
+    <div class="brand">
+      <span class="brand-badge">3D</span>
+      <div>
+        <h1>Rapat Rahasia</h1>
+        <p id="phase-subtitle">Game Sosial Kantor • Pass & Play 1 Layar</p>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <div id="round-pill" class="pill hidden">Ronde <span id="round-number">1</span></div>
+      <div id="alive-pill" class="pill hidden">Aktif: <span id="alive-count">16</span></div>
+      <button id="btn-rules" class="btn-icon" title="Cara Bermain">❓ Aturan</button>
+      <button id="btn-sound" class="btn-icon" title="Suara On/Off">🔊 Suara</button>
+      <button id="btn-restart-top" class="btn-icon danger hidden" title="Ulang dari Lobby">↺ Lobby</button>
+    </div>
+  </header>
+
+  <!-- Kontrol Kamera 3D -->
+  <div id="camera-hint" class="camera-hint">
+    🖱️ Geser untuk putar 3D • Scroll untuk zoom • Klik kursi saat voting
+  </div>
+
+  <!-- LAYAR 1: LOBBY & PENGATURAN -->
+  <main id="screen-lobby" class="overlay-center">
+    <section class="panel lobby-panel">
+      <div class="panel-header">
+        <h2>Siapkan Permainan Kantor</h2>
+        <p>Cocok untuk 4–20 orang (rekomendasi: 16 orang) bergantian melihat 1 layar.</p>
+      </div>
+
+      <div class="lobby-grid">
+        <!-- Kolom Kiri: Pengaturan Mode & Peran -->
+        <div class="config-col">
+          <div class="field-group">
+            <label>Mode Permainan</label>
+            <div class="segmented" id="mode-selector">
+              <button type="button" class="seg-btn active" data-mode="undercover">
+                🕵️ Undercover
+                <small>Kata rahasia mirip tapi beda</small>
+              </button>
+              <button type="button" class="seg-btn" data-mode="spyfall">
+                🗺️ Spyfall
+                <small>Tebak lokasi & cari mata-mata</small>
+              </button>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field-group">
+              <label for="player-count">Jumlah Pemain: <strong id="player-count-val">16</strong></label>
+              <input type="range" id="player-count" min="4" max="20" value="16" />
+            </div>
+            <div class="field-group">
+              <label for="timer-minutes">Timer Diskusi: <strong id="timer-val">4</strong> Menit</label>
+              <input type="range" id="timer-minutes" min="1" max="10" value="4" />
+            </div>
+          </div>
+
+          <!-- Pengaturan Khusus Undercover -->
+          <div id="undercover-options" class="sub-box">
+            <div class="field-row">
+              <div class="field-group">
+                <label for="undercover-count">Jumlah Undercover</label>
+                <div class="stepper">
+                  <button type="button" id="uc-minus">−</button>
+                  <span id="uc-count-val">3</span>
+                  <button type="button" id="uc-plus">+</button>
+                </div>
+              </div>
+              <div class="field-group">
+                <label for="mrwhite-count">Jumlah Mr. White</label>
+                <div class="stepper">
+                  <button type="button" id="mw-minus">−</button>
+                  <span id="mw-count-val">1</span>
+                  <button type="button" id="mw-plus">+</button>
+                </div>
+              </div>
+            </div>
+            <div class="field-group">
+              <label for="category-select">Tema Kata Rahasia</label>
+              <select id="category-select">
+                <option value="all">🎲 Campuran Semua Tema</option>
+                <option value="office">🏢 Kehidupan Kantor & Kerja</option>
+                <option value="food">🍜 Makanan, Kopi & Nongkrong</option>
+                <option value="places">🏖️ Tempat & Liburan</option>
+                <option value="tech">💻 Teknologi & Kebiasaan Digital</option>
+                <option value="lifestyle">🎮 Gaya Hidup & Hiburan</option>
+                <option value="daily">🏠 Benda & Kebiasaan Harian</option>
+                <option value="custom">✨ Kata Custom Sendiri</option>
+              </select>
+            </div>
+            <div id="custom-word-box" class="field-row hidden">
+              <div class="field-group">
+                <label for="custom-civilian">Kata Karyawan (Mayoritas)</label>
+                <input type="text" id="custom-civilian" placeholder="Contoh: Lembur Jumat" />
+              </div>
+              <div class="field-group">
+                <label for="custom-undercover">Kata Undercover (Penyusup)</label>
+                <input type="text" id="custom-undercover" placeholder="Contoh: Piket Akhir Pekan" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Pengaturan Khusus Spyfall -->
+          <div id="spyfall-options" class="sub-box hidden">
+            <div class="field-row">
+              <div class="field-group">
+                <label for="spy-count">Jumlah Mata-mata (Spy)</label>
+                <div class="stepper">
+                  <button type="button" id="spy-minus">−</button>
+                  <span id="spy-count-val">2</span>
+                  <button type="button" id="spy-plus">+</button>
+                </div>
+              </div>
+              <div class="field-group">
+                <label for="spy-theme">Paket Lokasi</label>
+                <select id="spy-theme">
+                  <option value="all">🌐 Semua Lokasi Seru</option>
+                  <option value="office">🏢 Area Kantor & Bisnis</option>
+                  <option value="public">✈️ Tempat Umum & Wisata</option>
+                  <option value="fun">🎉 Seru & Tak Terduga</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="role-summary" id="role-summary-text">
+            Komposisi: 12 Karyawan • 3 Undercover • 1 Mr. White
+          </div>
+        </div>
+
+        <!-- Kolom Kanan: Daftar Nama 16 Pemain -->
+        <div class="players-col">
+          <div class="players-header">
+            <label>Daftar Nama Pemain (Meja 3D)</label>
+            <div class="mini-actions">
+              <button type="button" id="btn-shuffle-seats" class="btn-chip">🔀 Acak Kursi</button>
+              <button type="button" id="btn-reset-names" class="btn-chip">📝 Reset Nama</button>
+            </div>
+          </div>
+          <div id="player-names-list" class="player-names-grid"></div>
+          <p class="hint-small">💡 Nama otomatis tersimpan di browser untuk ronde berikutnya.</p>
+        </div>
+      </div>
+
+      <div class="panel-footer">
+        <button id="btn-start-game" class="btn-primary btn-large">🚀 Mulai Rapat Rahasia</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- LAYAR 2: FASE INTIP KARTU BERGILIRAN (PASS & PLAY) -->
+  <section id="screen-reveal" class="overlay-bottom hidden">
+    <div class="panel reveal-panel">
+      <div class="progress-text">Pemain <span id="reveal-index">1</span> dari <span id="reveal-total">16</span></div>
+      <h2 id="reveal-player-name">Giliran: Pemain 1</h2>
+      <p id="reveal-instruction" class="subtitle">
+        Oper layar/laptop ke orang yang bersangkutan. Pastikan teman di sebelah tidak mengintip!
+      </p>
+
+      <!-- Kartu Rahasia (Muncul saat diintip) -->
+      <div id="secret-card" class="secret-card hidden">
+        <div class="secret-role-tag" id="secret-role-tag">KARYAWAN</div>
+        <div class="secret-word" id="secret-word">Kopi Sachet</div>
+        <p class="secret-desc" id="secret-desc">
+          Jangan ucapkan kata ini secara langsung! Berikan petunjuk singkat yang hanya dimengerti sesama pemilik kata.
+        </p>
+      </div>
+
+      <div class="reveal-actions">
+        <button id="btn-peek-card" class="btn-primary btn-large">👁️ Buka Kartu Rahasia Saya</button>
+        <button id="btn-next-player" class="btn-success btn-large hidden">🙈 Sembunyikan & Oper ke Berikutnya</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- LAYAR 3: FASE DISKUSI & PETUNJUK -->
+  <section id="screen-discuss" class="overlay-side hidden">
+    <div class="panel discuss-panel">
+      <div class="timer-box">
+        <span class="timer-label">Waktu Diskusi</span>
+        <div id="discuss-timer" class="timer-display">04:00</div>
+        <div class="timer-controls">
+          <button id="btn-toggle-timer" class="btn-chip">⏸️ Jeda</button>
+          <button id="btn-add-minute" class="btn-chip">+1 Menit</button>
+        </div>
+      </div>
+
+      <div id="discuss-undercover-guide" class="guide-box">
+        <h3>🎤 Urutan Beri Petunjuk</h3>
+        <p class="hint-small">Setiap pemain yang masih aktif menyebutkan 1 kata/frasa singkat tentang kata rahasianya secara lisan.</p>
+        <div id="speaker-order-box" class="speaker-box">
+          Mulai dari: <strong id="first-speaker-name">-</strong>
+          <button id="btn-next-speaker" class="btn-chip">Sorot Pembicara Berikutnya ➔</button>
+        </div>
+      </div>
+
+      <div id="discuss-spyfall-guide" class="guide-box hidden">
+        <h3>🕵️ Daftar Lokasi (Acuan Spy & Pemain)</h3>
+        <p class="hint-small">Saling lempar pertanyaan! Hati-hati, Spy bisa menebak lokasi kapan saja.</p>
+        <div id="spyfall-locations-grid" class="locations-chips"></div>
+      </div>
+
+      <div class="discuss-actions">
+        <button id="btn-go-vote" class="btn-danger btn-large">🗳️ Mulai Voting Tersangka!</button>
+        <button id="btn-spy-guess-open" class="btn-warning hidden">🎯 Spy Tebak Lokasi</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- LAYAR 4: FASE VOTING 3D -->
+  <section id="screen-vote" class="overlay-bottom hidden">
+    <div class="panel vote-panel">
+      <div class="vote-header">
+        <div>
+          <h2>🗳️ Voting Meja Rapat</h2>
+          <p id="vote-subtitle">Klik kursi/karakter di meja 3D atau pilih nama di bawah untuk mengeliminasi pemain paling dicurigai.</p>
+        </div>
+        <button id="btn-back-discuss" class="btn-chip">⬅️ Kembali Diskusi</button>
+      </div>
+
+      <div id="vote-cards-grid" class="vote-grid"></div>
+
+      <div id="vote-confirm-bar" class="vote-confirm hidden">
+        <span>Tersangka terpilih: <strong id="selected-suspect-name">-</strong></span>
+        <button id="btn-confirm-eject" class="btn-danger">💥 Eliminasi dari Rapat!</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODAL: HASIL ELIMINASI / TEBAKAN MR. WHITE / SPY -->
+  <div id="modal-event" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div id="event-emoji" class="event-emoji">🚨</div>
+      <h2 id="event-title">Pemain Tereliminasi!</h2>
+      <p id="event-body">...</p>
+
+      <!-- Input Tebakan Terakhir Mr. White -->
+      <div id="mrwhite-guess-box" class="guess-box hidden">
+        <label for="mrwhite-guess-input">Kesempatan Terakhir Mr. White! Tebak kata Karyawan:</label>
+        <input type="text" id="mrwhite-guess-input" placeholder="Ketik tebakan kata..." />
+        <button id="btn-mrwhite-submit" class="btn-warning">🎯 Kirim Tebakan</button>
+      </div>
+
+      <!-- Pilihan Tebak Lokasi Spyfall -->
+      <div id="spy-guess-box" class="guess-box hidden">
+        <label>Pilih Lokasi yang Menurutmu Benar:</label>
+        <div id="spy-guess-options" class="locations-chips clickable"></div>
+      </div>
+
+      <button id="btn-event-continue" class="btn-primary">Lanjutkan ➔</button>
+    </div>
+  </div>
+
+  <!-- MODAL: GAME OVER / REVEAL SEMUA KARTU -->
+  <div id="modal-gameover" class="modal-backdrop hidden">
+    <div class="modal-card wide">
+      <div id="win-emoji" class="event-emoji">🏆</div>
+      <h2 id="win-title">Karyawan Menang!</h2>
+      <p id="win-subtitle">Semua penyusup berhasil ditemukan.</p>
+
+      <div id="win-words-summary" class="words-banner"></div>
+      <div id="final-roster" class="final-roster"></div>
+
+      <div class="gameover-actions">
+        <button id="btn-play-again" class="btn-primary btn-large">🔄 Main Ronde Baru (Pemain Sama)</button>
+        <button id="btn-to-lobby" class="btn-chip btn-large">⚙️ Kembali ke Lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ATURAN BERMAIN -->
+  <div id="modal-rules" class="modal-backdrop hidden">
+    <div class="modal-card wide">
+      <h2>📖 Cara Bermain Rapat Rahasia 3D</h2>
+      <div class="rules-content">
+        <div class="rule-block">
+          <h3>1. Fase Bagi Kartu (1 Layar Bergantian)</h3>
+          <p>Layar laptop/HP dioper ke setiap pemain sesuai nama yang tampil. Klik <strong>Buka Kartu Rahasia</strong> saat tidak ada yang mengintip, hafalkan kata/lokasi kamu, lalu klik <strong>Sembunyikan & Oper</strong>.</p>
+        </div>
+        <div class="rule-block">
+          <h3>2. Mode Undercover (Cocok untuk 16 Orang)</h3>
+          <ul>
+            <li><strong>Karyawan:</strong> Mayoritas pemain dapat kata yang sama.</li>
+            <li><strong>Undercover:</strong> Dapat kata yang mirip tapi berbeda! Harus menyamar agar tidak ketahuan.</li>
+            <li><strong>Mr. White:</strong> Tidak dapat kata sama sekali! Harus improvisasi. Jika tereliminasi, Mr. White punya 1 kesempatan menebak kata Karyawan untuk langsung menang!</li>
+          </ul>
+        </div>
+        <div class="rule-block">
+          <h3>3. Mode Spyfall</h3>
+          <ul>
+            <li>Semua pemain kecuali <strong>Spy</strong> berada di lokasi yang sama dengan peran masing-masing.</li>
+            <li>Pemain saling bertanya langsung (misal: <em>"Budi, biasanya kamu ke sini pakai baju apa?"</em>) tanpa terlalu membocorkan lokasi.</li>
+            <li><strong>Spy</strong> menang jika tidak ketahuan sampai waktu habis atau berhasil menebak lokasi dengan tepat!</li>
+          </ul>
+        </div>
+      </div>
+      <button id="btn-close-rules" class="btn-primary">Siap Main! 👍</button>
+    </div>
+  </div>
+
+  <!-- Data & Audio -->
+  <script src="src/data/seatColors.js"></script>
+  <script src="src/data/undercoverWords.js"></script>
+  <script src="src/data/spyfallLocations.js"></script>
+  <script src="src/audio/soundFx.js"></script>
+
+  <!-- Modul Scene 3D -->
+  <script src="src/scene/tableBuilder.js"></script>
+  <script src="src/scene/avatarBuilder.js"></script>
+  <script src="src/scene/confettiSystem.js"></script>
+  <script src="src/scene/cameraController.js"></script>
+  <script src="src/scene/fallbackRenderer.js"></script>
+  <script src="src/scene/sceneManager.js"></script>
+
+  <!-- State, Mode Permainan, & UI Controller -->
+  <script src="src/game/utils.js"></script>
+  <script src="src/game/state.js"></script>
+  <script src="src/game/ui/domRefs.js"></script>
+  <script src="src/game/modes/undercoverMode.js"></script>
+  <script src="src/game/modes/spyfallMode.js"></script>
+  <script src="src/game/ui/lobbyController.js"></script>
+  <script src="src/game/ui/gameFlowController.js"></script>
+
+  <!-- Bootstrap Aplikasi -->
+  <script src="src/main.js"></script>
+</body>
+</html>
